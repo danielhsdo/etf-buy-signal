@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ETF Signal">
+<meta name="theme-color" content="#080c14">
+<title>ETF Signal</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+:root {
+  --bg:        #080c14;
+  --bg2:       #0d1420;
+  --bg3:       #131b2a;
+  --card:      #111826;
+  --border:    rgba(255,255,255,0.07);
+  --border2:   rgba(255,255,255,0.13);
+  --text:      #eef2f8;
+  --muted:     #6b7a94;
+  --accent:    #3b82f6;
+  --green:     #22c55e;
+  --green-dim: rgba(34,197,94,0.12);
+  --amber:     #f59e0b;
+  --amber-dim: rgba(245,158,11,0.12);
+  --red:       #ef4444;
+  --red-dim:   rgba(239,68,68,0.12);
+  --safe-top:  env(safe-area-inset-top, 0px);
+  --safe-bot:  env(safe-area-inset-bottom, 0px);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:'DM Mono',monospace;overscroll-behavior:none}
+body{display:flex;flex-direction:column;max-width:480px;margin:0 auto}
+
+/* ── Header ── */
+.topbar{
+  padding: calc(var(--safe-top) + 14px) 20px 14px;
+  display:flex;align-items:center;justify-content:space-between;
+  background:var(--bg);position:sticky;top:0;z-index:100;
+  border-bottom:1px solid var(--border);
+}
+.app-title{font-family:'Syne',sans-serif;font-weight:800;font-size:18px;letter-spacing:-0.5px}
+.app-title span{color:var(--accent)}
+.refresh-btn{
+  width:36px;height:36px;border-radius:10px;border:1px solid var(--border2);
+  background:var(--bg3);color:var(--muted);font-size:16px;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+  transition:all 0.2s;
+}
+.refresh-btn:active{transform:scale(0.92);background:var(--bg2)}
+.refresh-btn.spin svg{animation:spin 0.8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── ETF pill selector ── */
+.etf-selector{
+  display:flex;gap:8px;padding:14px 20px;overflow-x:auto;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch;
+  border-bottom:1px solid var(--border);
+}
+.etf-selector::-webkit-scrollbar{display:none}
+.etf-pill{
+  flex-shrink:0;padding:7px 16px;border-radius:99px;
+  border:1px solid var(--border2);background:var(--bg3);
+  font-family:'DM Mono',monospace;font-size:12px;font-weight:500;
+  color:var(--muted);cursor:pointer;transition:all 0.18s;
+}
+.etf-pill.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.etf-pill:active{transform:scale(0.94)}
+
+/* ── Scroll area ── */
+.scroll-area{flex:1;overflow-y:auto;padding:16px 16px calc(var(--safe-bot) + 80px);-webkit-overflow-scrolling:touch}
+
+/* ── Signal banner ── */
+.signal-banner{
+  border-radius:16px;padding:16px 18px;margin-bottom:14px;
+  display:flex;align-items:center;gap:14px;
+  border:1px solid transparent;transition:all 0.4s;
+}
+.signal-banner.buy   {background:var(--green-dim);border-color:rgba(34,197,94,0.25)}
+.signal-banner.watch {background:var(--amber-dim);border-color:rgba(245,158,11,0.25)}
+.signal-banner.hold  {background:var(--bg3);border-color:var(--border2)}
+.signal-icon{font-size:28px;line-height:1}
+.signal-info{}
+.signal-title{font-family:'Syne',sans-serif;font-weight:700;font-size:15px}
+.signal-banner.buy   .signal-title{color:var(--green)}
+.signal-banner.watch .signal-title{color:var(--amber)}
+.signal-banner.hold  .signal-title{color:var(--muted)}
+.signal-sub{font-size:11px;color:var(--muted);margin-top:3px;line-height:1.5}
+
+/* ── Metrics grid ── */
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.metric-card{
+  background:var(--card);border:1px solid var(--border);
+  border-radius:14px;padding:13px 14px;
+}
+.metric-label{font-size:10px;color:var(--muted);letter-spacing:0.06em;text-transform:uppercase;margin-bottom:5px}
+.metric-value{font-family:'Syne',sans-serif;font-weight:700;font-size:20px}
+.metric-value.up{color:var(--green)}
+.metric-value.down{color:var(--red)}
+.metric-sub{font-size:10px;color:var(--muted);margin-top:2px}
+
+/* ── Score ring card ── */
+.score-card{
+  background:var(--card);border:1px solid var(--border);
+  border-radius:16px;padding:16px;margin-bottom:14px;
+  display:flex;align-items:center;gap:16px;
+}
+.ring-wrap{flex-shrink:0}
+.score-rows{flex:1}
+.score-row{display:flex;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);font-size:11px}
+.score-row:last-child{border-bottom:none}
+.score-row-label{color:var(--muted)}
+.score-row-bar{flex:1;height:3px;background:var(--bg3);border-radius:2px;margin:0 8px;overflow:hidden}
+.score-row-fill{height:100%;border-radius:2px;transition:width 0.7s ease}
+.score-row-pts{color:var(--text);font-weight:500;min-width:28px;text-align:right}
+
+/* ── Chart ── */
+.chart-card{
+  background:var(--card);border:1px solid var(--border);
+  border-radius:16px;padding:14px;margin-bottom:14px;
+}
+.chart-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.chart-title{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em}
+.period-tabs{display:flex;gap:4px}
+.period-tab{
+  padding:4px 10px;border-radius:6px;font-size:11px;font-family:'DM Mono',monospace;
+  border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;
+  transition:all 0.15s;
+}
+.period-tab.active{background:var(--bg3);color:var(--text);border-color:var(--border2)}
+.chart-wrap{position:relative;height:180px}
+
+/* ── Swing lows ── */
+.lows-card{
+  background:var(--card);border:1px solid var(--border);
+  border-radius:16px;padding:14px 16px;margin-bottom:14px;
+}
+.section-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:10px}
+.low-row{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:9px 0;border-bottom:1px solid var(--border);
+}
+.low-row:last-child{border-bottom:none}
+.low-row-left{}
+.low-row-date{font-size:11px;color:var(--muted)}
+.low-row-price{font-family:'Syne',sans-serif;font-weight:700;font-size:16px;margin-top:2px}
+.low-row-price.lower{color:var(--green)}
+.ll-badge{
+  font-size:10px;padding:3px 9px;border-radius:99px;
+  background:rgba(34,197,94,0.15);color:var(--green);
+  border:1px solid rgba(34,197,94,0.25);font-weight:500;
+}
+.hl-badge{font-size:10px;padding:3px 9px;border-radius:99px;background:var(--bg3);color:var(--muted);border:1px solid var(--border)}
+
+/* ── Indicators ── */
+.indicators{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.ind-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:12px 14px}
+.ind-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:5px}
+.ind-value{font-family:'Syne',sans-serif;font-weight:700;font-size:17px}
+.ind-value.bull{color:var(--green)}
+.ind-value.bear{color:var(--red)}
+.ind-value.neut{color:var(--muted)}
+.ind-note{font-size:10px;margin-top:2px;color:var(--muted)}
+
+/* ── AI analysis ── */
+.ai-card{
+  background:var(--card);border:1px solid var(--border);
+  border-radius:16px;overflow:hidden;margin-bottom:14px;
+}
+.ai-head{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:12px 16px;border-bottom:1px solid var(--border);background:var(--bg3);
+}
+.ai-head-left{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:500}
+.ai-dot{width:7px;height:7px;border-radius:50%;background:var(--green);flex-shrink:0}
+.ai-dot.loading{background:var(--amber);animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}
+.ai-btn{
+  padding:6px 14px;border-radius:8px;border:1px solid var(--border2);
+  background:var(--bg);color:var(--text);font-family:'DM Mono',monospace;
+  font-size:11px;cursor:pointer;transition:all 0.15s;
+}
+.ai-btn:active{transform:scale(0.95)}
+.ai-btn:disabled{opacity:0.4;pointer-events:none}
+.ai-body{padding:14px 16px;font-size:12px;line-height:1.75;color:var(--text)}
+.ai-placeholder{color:var(--muted);font-size:12px;line-height:1.7}
+.ai-disclaimer{font-size:10px;color:var(--muted);margin-top:10px;padding-top:8px;border-top:1px solid var(--border);line-height:1.5}
+
+/* ── Bottom tab bar ── */
+.tabbar{
+  position:fixed;bottom:0;left:50%;transform:translateX(-50%);
+  width:100%;max-width:480px;
+  padding:10px 24px calc(var(--safe-bot) + 10px);
+  background:rgba(8,12,20,0.92);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  border-top:1px solid var(--border);
+  display:flex;justify-content:space-around;z-index:100;
+}
+.tab-item{display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;opacity:0.45;transition:opacity 0.2s}
+.tab-item.active{opacity:1}
+.tab-icon{font-size:20px}
+.tab-label{font-size:9px;letter-spacing:0.05em;text-transform:uppercase}
+
+/* ── Loading skeleton ── */
+.skeleton{background:linear-gradient(90deg,var(--bg3) 25%,var(--bg2) 50%,var(--bg3) 75%);background-size:200% 100%;animation:shimmer 1.4s infinite;border-radius:8px}
+@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.skel-block{height:20px;width:100%;border-radius:8px}
+
+/* ── News section ── */
+.news-item{padding:10px 0;border-bottom:1px solid var(--border)}
+.news-item:last-child{border-bottom:none}
+.news-headline{font-size:12px;line-height:1.5;color:var(--text)}
+.news-source{font-size:10px;color:var(--muted);margin-top:3px}
+
+/* ── Install tip ── */
+.install-tip{
+  background:var(--bg3);border:1px solid var(--border2);border-radius:14px;
+  padding:14px 16px;margin-bottom:14px;font-size:12px;line-height:1.7;color:var(--muted);
+}
+.install-tip strong{color:var(--text)}
+.install-close{float:right;cursor:pointer;color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="topbar">
+  <div class="app-title">ETF<span>Signal</span></div>
+  <button class="refresh-btn" id="refreshBtn" onclick="refreshData()" title="Refresh">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
+      <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+    </svg>
+  </button>
+</div>
+
+<!-- ETF selector -->
+<div class="etf-selector" id="etfSelector">
+  <div class="etf-pill active" data-etf="SPY">SPY</div>
+  <div class="etf-pill" data-etf="QQQ">QQQ</div>
+  <div class="etf-pill" data-etf="IWM">IWM</div>
+  <div class="etf-pill" data-etf="DIA">DIA</div>
+  <div class="etf-pill" data-etf="VTI">VTI</div>
+  <div class="etf-pill" data-etf="GLD">GLD</div>
+</div>
+
+<!-- Main scroll area -->
+<div class="scroll-area" id="scrollArea">
+
+  <!-- Install tip (shown once) -->
+  <div class="install-tip" id="installTip" style="display:none">
+    <span class="install-close" onclick="dismissTip()">✕</span>
+    <strong>Add to Home Screen</strong><br>
+    Tap the Share button in Safari → "Add to Home Screen" to install this as an app on your iPhone.
+  </div>
+
+  <!-- Signal banner -->
+  <div class="signal-banner hold" id="signalBanner">
+    <div class="signal-icon">⏳</div>
+    <div class="signal-info">
+      <div class="signal-title">Loading market data…</div>
+      <div class="signal-sub">Fetching real-time prices</div>
+    </div>
+  </div>
+
+  <!-- Metrics -->
+  <div class="metrics" id="metricsGrid">
+    <div class="metric-card"><div class="metric-label">Price</div><div class="skeleton skel-block"></div></div>
+    <div class="metric-card"><div class="metric-label">Change</div><div class="skeleton skel-block"></div></div>
+    <div class="metric-card"><div class="metric-label">From High</div><div class="skeleton skel-block"></div></div>
+    <div class="metric-card"><div class="metric-label">RSI (14)</div><div class="skeleton skel-block"></div></div>
+  </div>
+
+  <!-- Score card -->
+  <div class="score-card" id="scoreCard">
+    <div class="ring-wrap">
+      <svg width="80" height="80" viewBox="0 0 80 80">
+        <circle cx="40" cy="40" r="32" fill="none" stroke="#131b2a" stroke-width="7"/>
+        <circle cx="40" cy="40" r="32" fill="none" stroke="#3b82f6" stroke-width="7"
+          stroke-linecap="round" stroke-dasharray="201" stroke-dashoffset="201"
+          id="ringPath" transform="rotate(-90 40 40)" style="transition:stroke-dashoffset 0.8s ease,stroke 0.4s"/>
+        <text x="40" y="45" text-anchor="middle" font-family="Syne,sans-serif"
+          font-weight="800" font-size="18" fill="#eef2f8" id="ringScore">–</text>
+      </svg>
+    </div>
+    <div class="score-rows" id="scoreRows">
+      <div class="score-row"><span class="score-row-label">Loading…</span></div>
+    </div>
+  </div>
+
+  <!-- Chart -->
+  <div class="chart-card">
+    <div class="chart-header">
+      <span class="chart-title">Price + swing lows</span>
+      <div class="period-tabs">
+        <button class="period-tab active" data-p="3mo" onclick="changePeriod('3mo',this)">3M</button>
+        <button class="period-tab" data-p="6mo" onclick="changePeriod('6mo',this)">6M</button>
+        <button class="period-tab" data-p="1y" onclick="changePeriod('1y',this)">1Y</button>
+      </div>
+    </div>
+    <div class="chart-wrap"><canvas id="priceChart"></canvas></div>
+  </div>
+
+  <!-- Swing lows -->
+  <div class="lows-card" id="lowsCard">
+    <div class="section-label">Swing lows</div>
+    <div class="skeleton skel-block" style="margin:8px 0"></div>
+    <div class="skeleton skel-block" style="margin:8px 0"></div>
+  </div>
+
+  <!-- Indicators -->
+  <div class="indicators" id="indicatorsGrid">
+    <div class="ind-card"><div class="ind-label">RSI</div><div class="skeleton skel-block"></div></div>
+    <div class="ind-card"><div class="ind-label">MACD</div><div class="skeleton skel-block"></div></div>
+    <div class="ind-card"><div class="ind-label">vs SMA20</div><div class="skeleton skel-block"></div></div>
+    <div class="ind-card"><div class="ind-label">vs SMA50</div><div class="skeleton skel-block"></div></div>
+  </div>
+
+  <!-- AI Analysis -->
+  <div class="ai-card">
+    <div class="ai-head">
+      <div class="ai-head-left">
+        <span class="ai-dot" id="aiDot"></span>
+        AI market analysis
+      </div>
+      <button class="ai-btn" id="aiBtn" onclick="runAI()">Analyze ↗</button>
+    </div>
+    <div class="ai-body" id="aiBody">
+      <p class="ai-placeholder">Tap "Analyze" for an AI assessment of current conditions, news sentiment, and whether now is a good entry point.</p>
+    </div>
+  </div>
+
+</div>
+
+<!-- Tab bar -->
+<div class="tabbar">
+  <div class="tab-item active">
+    <span class="tab-icon">📊</span>
+    <span class="tab-label">Signal</span>
+  </div>
+  <div class="tab-item" onclick="scrollToSection('lowsCard')">
+    <span class="tab-icon">📉</span>
+    <span class="tab-label">Lows</span>
+  </div>
+  <div class="tab-item" onclick="scrollToSection('indicatorsGrid')">
+    <span class="tab-icon">📡</span>
+    <span class="tab-label">Indicators</span>
+  </div>
+  <div class="tab-item" onclick="document.getElementById('aiBtn').click()">
+    <span class="tab-icon">🤖</span>
+    <span class="tab-label">AI</span>
+  </div>
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+let currentETF  = 'SPY';
+let currentPeriod = '3mo';
+let chartInst   = null;
+let priceData   = null;
+
+const ETF_META = {
+  SPY: 'S&P 500',  QQQ: 'NASDAQ-100', IWM: 'Russell 2000',
+  DIA: 'Dow Jones', VTI: 'Total Market', GLD: 'Gold'
+};
+
+// ── PWA install tip ────────────────────────────────────────────────────────
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const isStandalone = window.navigator.standalone;
+if (isIOS && !isStandalone && !localStorage.getItem('tipDismissed')) {
+  document.getElementById('installTip').style.display = 'block';
+}
+function dismissTip() {
+  document.getElementById('installTip').style.display = 'none';
+  localStorage.setItem('tipDismissed', '1');
+}
+
+// ── Service Worker ─────────────────────────────────────────────────────────
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+
+// ── ETF pill clicks ────────────────────────────────────────────────────────
+document.getElementById('etfSelector').addEventListener('click', e => {
+  const pill = e.target.closest('.etf-pill');
+  if (!pill) return;
+  document.querySelectorAll('.etf-pill').forEach(p => p.classList.remove('active'));
+  pill.classList.add('active');
+  currentETF = pill.dataset.etf;
+  document.getElementById('aiBody').innerHTML = '<p class="ai-placeholder">Tap "Analyze" for an AI assessment of current conditions.</p>';
+  document.getElementById('aiDot').className = 'ai-dot';
+  loadData();
+});
+
+function scrollToSection(id) {
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ── Data fetching via Yahoo Finance (no-CORS proxy) ────────────────────────
+async function fetchYahooData(ticker, period) {
+  // Use allorigins CORS proxy to access Yahoo Finance JSON endpoint
+  const interval = period === '1y' ? '1d' : '1d';
+  const rangeMap = { '3mo': '3mo', '6mo': '6mo', '1y': '1y' };
+  const range = rangeMap[period] || '6mo';
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${ticker}?interval=${interval}&range=${range}`;
+  const proxy = `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`;
+  const res = await fetch(proxy);
+  const outer = await res.json();
+  const data = JSON.parse(outer.contents);
+  const result = data.chart.result[0];
+  const timestamps = result.timestamp;
+  const closes = result.indicators.quote[0].close;
+  const opens  = result.indicators.quote[0].open;
+  const highs  = result.indicators.quote[0].high;
+  const lows   = result.indicators.quote[0].low;
+  const meta   = result.meta;
+  // Filter nulls
+  const clean = timestamps.map((t, i) => ({
+    date: new Date(t * 1000),
+    close: closes[i], open: opens[i], high: highs[i], low: lows[i]
+  })).filter(d => d.close != null);
+  return { bars: clean, meta };
+}
+
+// ── Indicators ─────────────────────────────────────────────────────────────
+function calcRSI(closes, period = 14) {
+  if (closes.length < period + 1) return 50;
+  let gains = 0, losses = 0;
+  for (let i = closes.length - period; i < closes.length; i++) {
+    const d = closes[i] - closes[i - 1];
+    if (d > 0) gains += d; else losses -= d;
+  }
+  const rs = gains / (losses || 0.001);
+  return +(100 - 100 / (1 + rs)).toFixed(1);
+}
+
+function calcSMA(closes, period) {
+  if (closes.length < period) return closes[closes.length - 1];
+  return +(closes.slice(-period).reduce((a, b) => a + b, 0) / period).toFixed(2);
+}
+
+function calcEMA(closes, period) {
+  const k = 2 / (period + 1);
+  let ema = closes[0];
+  for (let i = 1; i < closes.length; i++) ema = closes[i] * k + ema * (1 - k);
+  return ema;
+}
+
+function calcMACD(closes) {
+  return +(calcEMA(closes, 12) - calcEMA(closes, 26)).toFixed(2);
+}
+
+function findSwingLows(closes, window = 8) {
+  const lows = [];
+  for (let i = window; i < closes.length - window; i++) {
+    const slice = closes.slice(i - window, i + window + 1);
+    const min = Math.min(...slice);
+    if (closes[i] === min) {
+      if (lows.length === 0 || i - lows[lows.length - 1].idx > window) {
+        lows.push({ idx: i, price: closes[i] });
+      }
+    }
+  }
+  return lows.slice(-4);
+}
+
+function computeScore(closes, swingLows) {
+  const cur = closes[closes.length - 1];
+  const sma50 = calcSMA(closes, Math.min(50, closes.length));
+  const rsi   = calcRSI(closes);
+  const high  = Math.max(...closes.slice(-63));
+  const dd    = (cur - high) / high * 100;
+
+  let isLL = false, llDetail = 'Not enough lows';
+  if (swingLows.length >= 2) {
+    const last = swingLows[swingLows.length - 1];
+    const prev = swingLows[swingLows.length - 2];
+    isLL = last.price < prev.price;
+    const pct = ((last.price - prev.price) / prev.price * 100).toFixed(2);
+    llDetail = `$${last.price.toFixed(2)} vs $${prev.price.toFixed(2)} (${pct > 0 ? '+' : ''}${pct}%)`;
+  }
+
+  const sLL  = isLL ? 35 : 0;
+  const sRSI = rsi < 35 ? 25 : rsi < 45 ? 13 : 0;
+  const sDD  = dd < -8 ? 25 : dd < -5 ? 13 : 0;
+  const sSMA = cur < sma50 ? 15 : 0;
+  const total = sLL + sRSI + sDD + sSMA;
+
+  const sig = total >= 60 ? 'buy' : total >= 35 ? 'watch' : 'hold';
+  return { score: total, sig, isLL, llDetail, rsi, dd: +dd.toFixed(2), sma50, cur,
+           sLL, sRSI, sDD, sSMA, swingLows, high: +high.toFixed(2) };
+}
+
+// ── Render functions ───────────────────────────────────────────────────────
+function renderBanner(r) {
+  const map = {
+    buy:   { icon: '▲', title: 'Strong buy signal', sub: `Lower low confirmed · RSI ${r.rsi} · ${r.dd.toFixed(1)}% from high` },
+    watch: { icon: '◆', title: 'Watch for entry', sub: `${r.isLL ? 'Lower low forming' : 'No lower low yet'} · RSI ${r.rsi} · ${r.dd.toFixed(1)}% from high` },
+    hold:  { icon: '■', title: 'No buy signal yet', sub: `Price near highs · RSI ${r.rsi} · Await a meaningful pullback` }
+  };
+  const m = map[r.sig];
+  const el = document.getElementById('signalBanner');
+  el.className = `signal-banner ${r.sig}`;
+  el.innerHTML = `<div class="signal-icon">${m.icon}</div>
+    <div class="signal-info">
+      <div class="signal-title">${m.title}</div>
+      <div class="signal-sub">${m.sub}</div>
+    </div>`;
+}
+
+function renderMetrics(r, meta) {
+  const prev = meta?.previousClose || r.cur;
+  const chg  = r.cur - prev;
+  const chgP = (chg / prev * 100).toFixed(2);
+  document.getElementById('metricsGrid').innerHTML = `
+    <div class="metric-card">
+      <div class="metric-label">Price</div>
+      <div class="metric-value">$${r.cur.toFixed(2)}</div>
+      <div class="metric-sub">${meta?.longName || ETF_META[currentETF] || currentETF}</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Change</div>
+      <div class="metric-value ${chg >= 0 ? 'up' : 'down'}">${chg >= 0 ? '+' : ''}${chgP}%</div>
+      <div class="metric-sub">${chg >= 0 ? '+' : ''}$${chg.toFixed(2)} today</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">From 3M high</div>
+      <div class="metric-value down">${r.dd.toFixed(1)}%</div>
+      <div class="metric-sub">High: $${r.high}</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">RSI (14)</div>
+      <div class="metric-value ${r.rsi < 35 ? 'up' : r.rsi > 65 ? 'down' : ''}">${r.rsi}</div>
+      <div class="metric-sub">${r.rsi < 35 ? 'Oversold' : r.rsi > 65 ? 'Overbought' : 'Neutral'}</div>
+    </div>`;
+}
+
+function renderScore(r) {
+  const circ = 201;
+  const offset = circ - (r.score / 100) * circ;
+  const color = r.sig === 'buy' ? '#22c55e' : r.sig === 'watch' ? '#f59e0b' : '#6b7a94';
+  document.getElementById('ringPath').style.strokeDashoffset = offset;
+  document.getElementById('ringPath').style.stroke = color;
+  document.getElementById('ringScore').textContent = r.score;
+
+  const rows = [
+    { label: 'Lower low', pts: r.sLL, max: 35 },
+    { label: 'RSI oversold', pts: r.sRSI, max: 25 },
+    { label: 'Drawdown', pts: r.sDD, max: 25 },
+    { label: 'Below SMA50', pts: r.sSMA, max: 15 },
+  ];
+  document.getElementById('scoreRows').innerHTML = rows.map(row => `
+    <div class="score-row">
+      <span class="score-row-label">${row.label}</span>
+      <div class="score-row-bar">
+        <div class="score-row-fill" style="width:${row.pts/row.max*100}%;background:${row.pts>0?color:'#1f2a3d'}"></div>
+      </div>
+      <span class="score-row-pts">${row.pts}/${row.max}</span>
+    </div>`).join('');
+}
+
+function renderLows(r) {
+  const items = r.swingLows.slice(-3).reverse();
+  if (items.length < 2) {
+    document.getElementById('lowsCard').innerHTML = `<div class="section-label">Swing lows</div>
+      <p style="font-size:12px;color:var(--muted)">Not enough data to identify swing lows in this period.</p>`;
+    return;
+  }
+  const html = items.map((low, i) => {
+    const next = items[i + 1];
+    const isLL = next && low.price < next.price;
+    return `<div class="low-row">
+      <div class="low-row-left">
+        <div class="low-row-date">${i === 0 ? 'Most recent' : `Prior low ${i}`}</div>
+        <div class="low-row-price ${isLL ? 'lower' : ''}">$${low.price.toFixed(2)}</div>
+      </div>
+      ${isLL ? '<span class="ll-badge">Lower low</span>' : i < items.length - 1 ? '<span class="hl-badge">Higher low</span>' : ''}
+    </div>`;
+  }).join('');
+  document.getElementById('lowsCard').innerHTML = `<div class="section-label">Swing lows</div>${html}`;
+}
+
+function renderIndicators(closes, r) {
+  const macd = calcMACD(closes);
+  const sma20 = calcSMA(closes, Math.min(20, closes.length));
+  const cur = closes[closes.length - 1];
+  const vsSMA20 = ((cur - sma20) / sma20 * 100).toFixed(1);
+  const vsSMA50 = ((cur - r.sma50) / r.sma50 * 100).toFixed(1);
+  const inds = [
+    { label: 'RSI (14)', val: r.rsi, note: r.rsi < 35 ? 'Oversold ✓' : r.rsi > 65 ? 'Overbought' : 'Neutral', cls: r.rsi < 35 ? 'bull' : r.rsi > 65 ? 'bear' : 'neut' },
+    { label: 'MACD', val: `${macd > 0 ? '+' : ''}${macd}`, note: macd > 0 ? 'Bullish' : 'Bearish', cls: macd > 0 ? 'bull' : 'bear' },
+    { label: 'vs SMA20', val: `${vsSMA20}%`, note: cur > sma20 ? 'Above' : 'Below', cls: cur > sma20 ? 'bull' : 'bear' },
+    { label: 'vs SMA50', val: `${vsSMA50}%`, note: cur > r.sma50 ? 'Above' : 'Below', cls: cur > r.sma50 ? 'bull' : 'bear' },
+  ];
+  document.getElementById('indicatorsGrid').innerHTML = inds.map(ind => `
+    <div class="ind-card">
+      <div class="ind-label">${ind.label}</div>
+      <div class="ind-value ${ind.cls}">${ind.val}</div>
+      <div class="ind-note">${ind.note}</div>
+    </div>`).join('');
+}
+
+let chartInstance = null;
+function renderChart(bars, swingLows) {
+  const labels = bars.map(b => b.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+  const closes = bars.map(b => b.close);
+  const sma20  = closes.map((_, i) => i >= 19 ? +(closes.slice(i-19,i+1).reduce((a,b)=>a+b,0)/20).toFixed(2) : null);
+  const sma50  = closes.map((_, i) => i >= 49 ? +(closes.slice(i-49,i+1).reduce((a,b)=>a+b,0)/50).toFixed(2) : null);
+  const lowDots = closes.map((_, i) => swingLows.some(l => l.idx === i) ? closes[i] : null);
+
+  const ctx = document.getElementById('priceChart').getContext('2d');
+  if (chartInstance) chartInstance.destroy();
+  chartInstance = new Chart(ctx, {
+    type: 'line',
+    data: { labels, datasets: [
+      { label: 'Price', data: closes, borderColor: '#4A9EFF', borderWidth: 1.8, pointRadius: 0, tension: 0.3, fill: false },
+      { label: 'SMA20', data: sma20, borderColor: '#f59e0b', borderWidth: 1.2, borderDash: [4,3], pointRadius: 0, fill: false },
+      { label: 'SMA50', data: sma50, borderColor: '#22c55e', borderWidth: 1.2, borderDash: [6,4], pointRadius: 0, fill: false },
+      { label: 'Low',   data: lowDots, borderColor: 'transparent', backgroundColor: '#ef4444', pointRadius: 5, pointStyle: 'triangle', showLine: false },
+    ]},
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: {
+        mode: 'index', intersect: false,
+        backgroundColor: '#0d1420', borderColor: '#1e2d42', borderWidth: 1,
+        titleColor: '#6b7a94', bodyColor: '#eef2f8', titleFont: { size: 10 },
+      }},
+      scales: {
+        x: { ticks: { maxTicksLimit: 6, color: '#6b7a94', font: { size: 9 }, maxRotation: 0 }, grid: { color: 'rgba(255,255,255,0.04)' } },
+        y: { ticks: { color: '#6b7a94', font: { size: 9 }, callback: v => '$' + v.toFixed(0) }, grid: { color: 'rgba(255,255,255,0.04)' } }
+      }
+    }
+  });
+}
+
+// ── Main load ──────────────────────────────────────────────────────────────
+async function loadData() {
+  setLoading(true);
+  try {
+    const { bars, meta } = await fetchYahooData(currentETF, currentPeriod);
+    priceData = { bars, meta };
+    const closes = bars.map(b => b.close);
+    const swingLows = findSwingLows(closes);
+    const result = computeScore(closes, swingLows);
+
+    renderBanner(result);
+    renderMetrics(result, meta);
+    renderScore(result);
+    renderChart(bars, swingLows);
+    renderLows(result);
+    renderIndicators(closes, result);
+    window._lastResult = result;
+  } catch (err) {
+    console.error(err);
+    document.getElementById('signalBanner').innerHTML = `
+      <div class="signal-icon">⚠️</div>
+      <div class="signal-info">
+        <div class="signal-title">Data unavailable</div>
+        <div class="signal-sub">Check internet connection and try again</div>
+      </div>`;
+  }
+  setLoading(false);
+}
+
+function setLoading(on) {
+  const btn = document.getElementById('refreshBtn');
+  btn.classList.toggle('spin', on);
+}
+
+function refreshData() { loadData(); }
+
+function changePeriod(p, el) {
+  currentPeriod = p;
+  document.querySelectorAll('.period-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  loadData();
+}
+
+// ── AI analysis ────────────────────────────────────────────────────────────
+async function runAI() {
+  const btn  = document.getElementById('aiBtn');
+  const dot  = document.getElementById('aiDot');
+  const body = document.getElementById('aiBody');
+  btn.disabled = true;
+  btn.textContent = '…';
+  dot.className = 'ai-dot loading';
+  body.innerHTML = '<p class="ai-placeholder">Searching news and analyzing conditions…</p>';
+
+  const r = window._lastResult || {};
+  const prompt = `You are a financial analyst. The user is evaluating ${currentETF} (${ETF_META[currentETF] || currentETF}).
+
+Live data snapshot:
+- Price: $${r.cur?.toFixed(2)}
+- RSI (14): ${r.rsi}
+- Drawdown from 3-month high: ${r.dd?.toFixed(1)}%
+- Lower low detected: ${r.isLL ? 'YES ✓' : 'NO'}
+- Signal score: ${r.score}/100 (${r.sig?.toUpperCase()})
+- Below 50-day SMA: ${r.cur < r.sma50 ? 'Yes' : 'No'}
+
+Please:
+1. Search for the latest news and macro conditions affecting ${currentETF}
+2. In 3 short paragraphs: (a) current market backdrop, (b) what the lower-low pattern means in this context, (c) your recommendation and key risks to watch
+
+Be direct and actionable. Note this is educational only, not financial advice.`;
+
+  try {
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 900,
+        tools: [{ type: 'web_search_20250305', name: 'web_search' }],
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+    const data = await resp.json();
+    const text = data.content.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+    const escaped = text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
+    body.innerHTML = `<div style="line-height:1.75">${escaped}</div>
+      <div class="ai-disclaimer">Educational purposes only. Not financial advice. Consult a licensed advisor before investing.</div>`;
+    dot.className = 'ai-dot';
+  } catch (e) {
+    body.innerHTML = '<p class="ai-placeholder">Analysis unavailable. Check connection and try again.</p>';
+    dot.className = 'ai-dot';
+  }
+  btn.disabled = false;
+  btn.textContent = 'Analyze ↗';
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+loadData();
+</script>
+</body>
+</html>
